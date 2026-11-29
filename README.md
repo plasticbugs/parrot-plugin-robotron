@@ -62,7 +62,7 @@ You can find MAME at https://www.mamedev.org. The zip reader follows Mark Adler'
 
 The plugin is by Parrot Cart, and it's free. Its source is here: https://github.com/plasticbugs/parrot-plugin-robotron
 
-Robotron: 2084 is a trademark of its owners. Parrot Cart isn't connected with them. This plugin doesn't include any game ROMs.
+Robotron: 2084 is a trademark of its owner. This plugin isn't made or approved by them. It doesn't include any game ROMs.
 
 ## Build it yourself
 

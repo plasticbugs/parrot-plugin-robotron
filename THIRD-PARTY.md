@@ -47,8 +47,8 @@ written afresh.
 `src/rbcv.c`, `src/rbrun.c` and the card and sample code follow the cart's
 Time Pilot and Donkey Kong plugins, by Parrot Cart.
 
-Robotron: 2084 is a trademark of its owners. The game is Williams
-Electronics', 1982. This plugin contains none of the game.
+Robotron: 2084 is a trademark of its owner. This plugin isn't made or
+approved by them. It contains none of the game.
 
 ## The plugin template's license
 
