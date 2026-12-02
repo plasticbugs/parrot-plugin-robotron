@@ -5,7 +5,10 @@
 
 #include "swzip.h"
 
-static uint8_t sec[512];                // (not on the stack: the plugin's is small)
+// (not on the stack: the plugin's is small; main.c's CMOS has it once the
+// ROMs are in, rbcard.h)
+uint8_t rbcard_sector[512];
+#define sec rbcard_sector
 
 static uint32_t le32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint32_t le16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
@@ -23,6 +26,15 @@ static bool read_at(fs_t *fs, uint32_t pos, uint8_t *dst, uint32_t n, void (*tic
     }
     return true;
 }
+
+// The finding, run once a start: built small rather than fast (the
+// plugin's code is in its RAM, and Robotron's has little to spare). The
+// reading (take, take_zip) stays fast.
+#if defined(__GNUC__) && !defined(__clang__)
+#define RB_SMALL __attribute__((noinline, optimize("Os")))
+#else
+#define RB_SMALL __attribute__((noinline))
+#endif
 
 // A zip: its end record and directory (the last of the file), then every
 // entry the directory says is a ROM still wanted, unpacked into buf and
@@ -89,14 +101,59 @@ static void take(fs_t *fs, const fs_file_t *f, uint8_t *buf, uint32_t max, void 
     take_zip(fs, n, buf, max, tick, found);
 }
 
+
+// A folder is given as a path in it, a string that lasts (the menu's path
+// in the needs block, CVPLUGIN_NEED0, RBCARD_HOME "/", RBCARD_ZIP): all
+// before its last /. where: the one the first ROMs came from
+// (rbcard_folder()).
+static const char *where;
+
+// f, a file in at's folder
+RB_SMALL static void take_in(fs_t *fs, const char *at, const fs_file_t *f, uint8_t *buf, uint32_t max,
+                             void (*tick)(void), uint32_t *found) {
+    const uint32_t was = *found;
+    take(fs, f, buf, max, tick, found);
+    if (!was && *found) where = at;
+}
+
+// at's folder as a path ("/" for the top), in out (n bytes): false if it
+// doesn't fit or at has no /
+RB_SMALL static bool folder_path(const char *at, char *out, size_t n) {
+    size_t slash = 0;                   // just after at's last /
+    for (size_t i = 0; at[i]; i++)
+        if (at[i] == '/') slash = i + 1;
+    if (!slash || slash + 1 > n) return false;
+    memcpy(out, at, slash);
+    out[slash > 1 ? slash - 1 : 1] = 0;
+    return true;
+}
+
+// every file in folder but the one whose first cluster is skip (0: none)
 // (each file as the listing comes to it: a listing keeps its place through
 // a file's reads, fsro.h; fs_dir_next gives 1 for each entry)
-uint32_t rbcard_load_roms(fs_t *fs, uint8_t *buf, uint32_t max, void (*tick)(void)) {
+// (The folder's path goes in sec, needed only until the folder is open.)
+RB_SMALL static void take_folder(fs_t *fs, const char *at, uint32_t skip, uint8_t *buf, uint32_t max,
+                                 void (*tick)(void), uint32_t *found) {
     static fs_dir_t dir;                // (too big for the stack)
-    uint32_t found = 0;
     fs_file_t e;
-    if (fs_dir_open_path(fs, &dir, RBCARD_HOME) == FS_OK)
-        while (found != RBROMS_ALL && fs_dir_next(fs, &dir, &e) == 1) take(fs, &e, buf, max, tick, &found);
-    if (found != RBROMS_ALL && fs_find(fs, RBCARD_ZIP, &e) == FS_OK) take(fs, &e, buf, max, tick, &found);
+    if (*found != RBROMS_ALL && folder_path(at, (char *)sec, sizeof sec) &&
+        fs_dir_open_path(fs, &dir, (const char *)sec) == FS_OK)
+        while (*found != RBROMS_ALL && fs_dir_next(fs, &dir, &e) == 1)
+            if (!skip || e.first_clus != skip) take_in(fs, at, &e, buf, max, tick, found);
+}
+
+RB_SMALL uint32_t rbcard_load_here(fs_t *fs, const char *path, const fs_file_t *f, uint32_t found, uint8_t *buf,
+                                   uint32_t max, void (*tick)(void)) {
+    take_in(fs, path, f, buf, max, tick, &found);
+    take_folder(fs, path, f->first_clus, buf, max, tick, &found);
     return found;
 }
+
+RB_SMALL uint32_t rbcard_load_roms(fs_t *fs, uint32_t found, uint8_t *buf, uint32_t max, void (*tick)(void)) {
+    fs_file_t e;
+    take_folder(fs, RBCARD_HOME "/", 0, buf, max, tick, &found);
+    if (found != RBROMS_ALL && fs_find(fs, RBCARD_ZIP, &e) == FS_OK) take_in(fs, RBCARD_ZIP, &e, buf, max, tick, &found);
+    return found;
+}
+
+bool rbcard_folder(char *out, size_t n) { return where && folder_path(where, out, n); }

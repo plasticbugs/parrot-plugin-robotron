@@ -5,7 +5,7 @@ This plugin plays Williams' 1982 Robotron: 2084 arcade game on the ColecoVision.
 ## Setup
 
 1. Copy `ROBOTRON.CVP` into the `/PLUGINS` folder on the card.
-2. Put the ROMs from MAME's `robotron` set in a folder named `/ROBOTRON`. You can copy the 13 files loose, or copy `robotron.zip` as it is. You can also put the zip in the card's top folder as `/ROBOTRON.ZIP`, but the high scores need the `/ROBOTRON` folder.
+2. MAME's `robotron` set can go anywhere on the card, as `robotron.zip` or as its 13 files loose. The cart looks for `/ARCADE/robotron.zip` first. If it isn't there, the cart asks you to pick it the first time and remembers where it is. For loose files, pick any one of them. Cart firmware older than 1.11 looks only in `/ARCADE` and `/ROBOTRON`, and at `/ROBOTRON.ZIP`.
 3. Start Robotron: 2084 from the Plugins page in the menu.
 
 The files can have any names, because the plugin knows each ROM by its size and contents. If a ROM is missing, the screen names it. Only MAME's `robotron` set works. The clones have different ROMs.
@@ -45,7 +45,7 @@ The sound is the arcade board's own, played as samples on the ColecoVision's sou
 
 ## High scores
 
-The arcade board keeps its high scores and settings in a small battery-backed memory. The plugin keeps it in `/ROBOTRON/NVRAM` on the card. That's the same file MAME keeps in `nvram/robotron/nvram`, so you can copy yours across in either direction. The plugin writes it once a game is over and the initials are in.
+The arcade board keeps its high scores and settings in a small battery-backed memory. The plugin keeps it in `robotron.nv`, in the same folder as the set. That's the same file MAME keeps in `nvram/robotron/nvram`, so you can copy yours across in either direction. The plugin writes it once a game is over and the initials are in. Versions before 0.1.7 kept it in `/ROBOTRON/NVRAM`. To keep those scores, copy that file next to the set as `robotron.nv`.
 
 The first time, the plugin makes the file, and the game restores its factory settings.
 

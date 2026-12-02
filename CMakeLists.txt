@@ -1,8 +1,9 @@
 # Robotron: 2084 (ROBOTRON.CVP): Williams' 1982 arcade game on the
 # ColecoVision. The cart runs the arcade board (a 6809, the blitters, the
 # sound board's 6808 and DAC: src/rb.c, from MAME 0.288) from your own ROMs
-# on the card (/ROBOTRON), and src/rbcv.c sends the picture and the sound
-# to the console as the frame kernel's lists. RESET goes back to the menu.
+# on the card (NEEDS /ARCADE/robotron.zip), and src/rbcv.c sends the
+# picture and the sound to the console as the frame kernel's lists. RESET
+# goes back to the menu.
 #
 #   cmake -B build -G Ninja -DPICO_SDK_PATH=$HOME/pico-sdk
 #   ninja -C build                     -> build/ROBOTRON.CVP
@@ -53,6 +54,6 @@ cvcart_features(robotron_2084 PADS CARD)
 
 # The plugin (docs/plugin-rules.md): the ID is yours for good; the version
 # is the release's tag without its v.
-cvcart_plugin(robotron_2084 ID parrotcart.robotron NAME "Robotron: 2084" VERSION 0.1.6 BY "Parrot Cart"
+cvcart_plugin(robotron_2084 ID parrotcart.robotron NAME "Robotron: 2084" VERSION 0.1.7 BY "Parrot Cart"
               ICON src/icon.txt README CART-README.md FILE ROBOTRON.CVP
-              HOME /ROBOTRON USES usb-host)
+              NEEDS /ARCADE/robotron.zip USES usb-host)

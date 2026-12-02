@@ -47,7 +47,7 @@ fi
 # after it returns: they are cleared, so one run's script isn't the next's.)
 run() {
     run_one "$@"
-    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH
+    unset PC_SCRIPT PC_END PC_CARD PC_OPEN PC_ID PC_NO_PSRAM PC_NO_LAUNCH PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
 }
 run_one() {
     name=$1; dir=$2; shift 2
@@ -57,12 +57,12 @@ run_one() {
     [ -d "$dir" ] || { echo "  (not here: $dir)"; return 0; }
     if ! "$kit/test/host/build.sh" "$dir" "$o/run" 2>"$o/build.log"; then
         echo "  the Mac build FAILED:"; sed 's/^/    /' "$o/build.log" | head -20; status=1
-        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END; return 0
+        unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3; return 0
     fi
     if grep -v '^ld: warning' "$o/build.log" | grep -q 'warning:'; then echo "  FAIL: warnings:"; grep 'warning:' "$o/build.log" | sed 's/^/    /' | head; status=1; fi
     PC_OUT=$o "$o/run" || status=1
     # (sh keeps a function's VAR=value prefixes set after it: not into the next run)
-    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END
+    unset PC_SCRIPT PC_OPEN PC_CARD PC_NO_PSRAM PC_END PC_NEED0 PC_NEED1 PC_NEED2 PC_NEED3
     for want in "$@"; do
         grep -Eq -- "$want" "$o/log.txt" || { echo "  FAIL: nothing in $o/log.txt matches: $want"; status=1; }
     done
@@ -146,11 +146,16 @@ for n in names[1 if sys.argv[3] == "less" else 0:]:
     # (an exFAT volume's name has 11 characters at most: the folder's won't do)
     hdiutil create -quiet -srcfolder "$tree" -volname RBCARD -fs ExFAT -layout MBRSPUD -size 64m -format UDTO -o "$out/card-$1"
 }
-# the card's /ROBOTRON/NVRAM, as macOS reads it: its size, and whether it
-# is the board's CMOS (each byte the board wrote has its high nibble F; the
-# rest are still 0) and how many of its nibbles aren't 0; and
-# fsck_exfat's word on the card
-rb_nvram() {                            # rb_nvram NAME -> "1024 board 517 fsck-clean"
+# tree_card NAME: $out/card-NAME.cdr from the folder $out/tree-NAME
+tree_card() {
+    rm -f "$out/card-$1.cdr"
+    hdiutil create -quiet -srcfolder "$out/tree-$1" -volname RBCARD -fs ExFAT -layout MBRSPUD -size 64m -format UDTO -o "$out/card-$1"
+}
+# the card's CMOS file (SAVE: /ROBOTRON/robotron.nv unless given), as
+# macOS reads it: its size, and whether it is the board's CMOS (each byte
+# the board wrote has its high nibble F; the rest are still 0) and how
+# many of its nibbles aren't 0; and fsck_exfat's word on the card
+rb_nvram() {                            # rb_nvram NAME [SAVE] -> "1024 board 517 fsck-clean"
     img=$out/card-$1.cdr
     dev=$(hdiutil attach -nomount -readonly "$img" | awk '$1 ~ /s[0-9]+$/ {d = $1} END {print d}')
     fsck=fsck-clean
@@ -162,7 +167,7 @@ rb_nvram() {                            # rb_nvram NAME -> "1024 board 517 fsck-
     python3 -I -c 'import sys
 d = open(sys.argv[1], "rb").read()
 kind = "zero" if not any(d) else "board" if all(b == 0 or b >> 4 == 15 for b in d) else "other"
-print(len(d), kind, sum(1 for b in d if b & 15), sys.argv[2])' "$mnt/ROBOTRON/NVRAM" "$fsck" 2>&1 || true
+print(len(d), kind, sum(1 for b in d if b & 15), sys.argv[2])' "$mnt${2:-/ROBOTRON/robotron.nv}" "$fsck" 2>&1 || true
     detach "$mnt"
 }
 # The DAC's lists run back to back, 60,036 T each by the kit's costs (the
@@ -202,15 +207,15 @@ if wanted robotron; then
         PC_SCRIPT="14000:key=* 14150:key= 15000:key=1 15150:key= 16000:joy=up 16000:joy2=left 18000:joy=down+right 19000:joy2=up+right 21000:joy= 21000:joy2=down 23000:joy2= 24000:joy=left 24000:joy2=right 27000:joy= 27000:joy2=" \
             rb_run robotron "$kit/src" 'note "RB [0-9]+/s' 'back to the menu, its bottom line "RB' 'psg .*E4 FF'
         got=$(rb_nvram roms)
-        case $got in "1024 board "*" fsck-clean") echo "  the card's /ROBOTRON/NVRAM: the board's CMOS ($got)" ;;
-                     *) echo "  FAIL: the card's /ROBOTRON/NVRAM: $got"; status=1 ;; esac
+        case $got in "1024 board "*" fsck-clean") echo "  the card's /ROBOTRON/robotron.nv: the board's CMOS ($got)" ;;
+                     *) echo "  FAIL: the card's /ROBOTRON/robotron.nv: $got"; status=1 ;; esac
         # the same card again: the CMOS read back, no factory settings
         # (the attract mode within seconds), and still the board's after
         PC_END=8000 PC_CARD=$out/card-roms.cdr \
             rb_run robotron-again "$kit/src" 'note "RB [0-9]+/s' 'back to the menu, its bottom line "RB'
         again=$(rb_nvram roms)
         case $again in "1024 board "*" fsck-clean") echo "  read back and kept: $again" ;;
-                       *) echo "  FAIL: the card's /ROBOTRON/NVRAM after: $again"; status=1 ;; esac
+                       *) echo "  FAIL: the card's /ROBOTRON/robotron.nv after: $again"; status=1 ;; esac
     else
         echo "robotron"; echo "  (RB_ROMS isn't set: MAME's robotron.zip, for the game)"
     fi
@@ -239,6 +244,44 @@ if wanted robotron-usb; then
             rb_run robotron-usb "$kit/src" 'usb: the port is a host' 'back to the menu, its bottom line "RB'
     else
         echo "robotron-usb"; echo "  (RB_ROMS isn't set: MAME's robotron.zip, for the game)"
+    fi
+fi
+# The set the menu found (firmware 1.11, PC_NEED0) when it isn't Robotron's:
+# the screen says the ROMs are missing, and the menu is told it was the
+# wrong one (cvsd_need_bad), so it asks for another next time
+if wanted robotron-wrong; then
+    tree=$out/tree-wrong
+    rm -rf "$tree"; mkdir -p "$tree/MAME"
+    python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1], "w").writestr("readme.txt", "not a ROM")' "$tree/MAME/robotron.zip"
+    tree_card wrong
+    PC_END=1500 PC_CARD=$out/card-wrong.cdr PC_NEED0=/MAME/robotron.zip \
+        run robotron-wrong "$kit/src" 'note "Robotron: 13 ROMs missing"' 'cvsd_need_bad\(0\): /MAME/robotron.zip' 'back to the menu'
+fi
+# The set where the menu found it, in a folder of the user's own, and in
+# /ARCADE with no menu to say so (firmware before 1.11): the game, and the
+# CMOS's file made beside the set
+if wanted robotron-need; then
+    if [ -n "$RB_ROMS" ]; then
+        tree=$out/tree-need
+        rm -rf "$tree"; mkdir -p "$tree/MAME/roms"
+        cp "$RB_ROMS" "$tree/MAME/roms/robotron.zip"
+        tree_card need
+        PC_END=3000 PC_CARD=$out/card-need.cdr PC_NEED0=/MAME/roms/robotron.zip \
+            rb_run robotron-need "$kit/src" 'note "RB [0-9]+/s' 'back to the menu, its bottom line "RB'
+        got=$(rb_nvram need /MAME/roms/robotron.nv)
+        case $got in "1024 "*" fsck-clean") echo "  /MAME/roms/robotron.nv: made beside the set ($got)" ;;
+                     *) echo "  FAIL: /MAME/roms/robotron.nv: $got"; status=1 ;; esac
+        tree=$out/tree-arcade
+        rm -rf "$tree"; mkdir -p "$tree/ARCADE"
+        cp "$RB_ROMS" "$tree/ARCADE/robotron.zip"
+        tree_card arcade
+        PC_END=3000 PC_CARD=$out/card-arcade.cdr \
+            rb_run robotron-arcade "$kit/src" 'note "RB [0-9]+/s' 'back to the menu, its bottom line "RB'
+        got=$(rb_nvram arcade /ARCADE/robotron.nv)
+        case $got in "1024 "*" fsck-clean") echo "  /ARCADE/robotron.nv: made beside the set ($got)" ;;
+                     *) echo "  FAIL: /ARCADE/robotron.nv: $got"; status=1 ;; esac
+    else
+        echo "robotron-need"; echo "  (RB_ROMS isn't set: MAME's robotron.zip, for the game)"
     fi
 fi
 # ---- the examples ----

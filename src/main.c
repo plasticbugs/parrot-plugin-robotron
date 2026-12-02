@@ -20,12 +20,15 @@
 // the console wants it makes the console run the last one again (its sound
 // once more) and puts the game a list behind. The note counts those.
 //
-// The ROMs (MAME's "robotron" set) are read from the card's /ROBOTRON
-// folder, loose or zipped, or from /ROBOTRON.ZIP, each known by its size
-// and CRC-32. The board's CMOS (the high scores, the settings, the
-// bookkeeping) is /ROBOTRON/NVRAM on the card, MAME's nvram file as it is:
-// read at the start, written back when it has changed and no wave is being
-// played (a sector a list, each holding the loop up for a few milliseconds).
+// The ROMs (MAME's "robotron" set: NEEDS /ARCADE/robotron.zip) are read
+// from the file the menu found (firmware 1.11), then the rest of its
+// folder; under an older menu from /ARCADE/robotron.zip and its folder,
+// then the card's /ROBOTRON folder, loose or zipped, or /ROBOTRON.ZIP; each
+// known by its size and CRC-32. The board's CMOS (the high scores, the
+// settings, the bookkeeping) is robotron.nv beside the set, MAME's nvram
+// file as it is: read at the start, written back when it has changed and
+// no wave is being played (a sector a list, each holding the loop up for a
+// few milliseconds).
 //
 // Controls (the kit's arcade keys, twin-stick): controller 1's stick (or a
 // USB pad's d-pad or left stick) moves; controller 2's stick (or the pad's
@@ -65,7 +68,7 @@ static inline void watchdog_update(void) {}
 #define NOTE_US     1000000         // the menu's note is brought up to date this often
 #define GAME        "Robotron: 2084"  // in the menu's notes
 #define TAG         "RB"
-#define NV_NAME     "NVRAM"         // the CMOS, in RBCARD_HOME (MAME's nvram/robotron/nvram)
+#define NV_NAME     "robotron.nv"   // the CMOS, beside the set (MAME's nvram/robotron/nvram)
 #define NV_QUIET    120             // lists with no wave on the screen before the CMOS is written
 
 static rbcv_t enc;
@@ -163,16 +166,17 @@ static uint8_t nv_saved[0x400];             // the CMOS as the card has it
 static uint8_t nv_last[0x400];              // the CMOS a list ago
 static uint32_t nv_quiet;                   // lists with no wave on the screen and no change to the CMOS
 static int nv_writing = -1;                 // the sector being written, a list each (-1: none)
-static uint8_t sector[512];
+#define sector rbcard_sector                // (the loader's, free once the ROMs are in)
 
 static void nv_start(void) {
     fs_set_writer(&fs, cvsd_write);
-    uint16_t name[8];
+    uint16_t name[16];
     int n = 0;
     for (; NV_NAME[n]; n++) name[n] = (uint8_t)NV_NAME[n];
     bool made = false;
-    if (fs_create(&fs, RBCARD_HOME, name, n, sizeof rb.cmos, &nv_f, &made) != FS_OK || fs_open(&fs, &nv_f) != FS_OK ||
-        !fs_lba(&fs, 1))
+    char *folder = (char *)sector;          // (the folder's path, until the file is made)
+    if (!rbcard_folder(folder, sizeof sector) || fs_create(&fs, folder, name, n, sizeof rb.cmos, &nv_f, &made) != FS_OK ||
+        fs_open(&fs, &nv_f) != FS_OK || !fs_lba(&fs, 1))
         return;                             // (no saves: the game plays from a CMOS of its own)
     nv_ok = true;
     bool good = !made;
@@ -343,7 +347,7 @@ int main(void) {
     cvusb_start();                          // after the kernel's start: a host, for what is plugged into the hub
     rbcv_init(&enc);
     scratch = rbcv_scratch(&scratch_n);
-    message("LOOKING FOR THE ROMS", "IN " RBCARD_HOME " ON THE CARD", NULL, NULL);
+    message("LOOKING FOR THE ROMS", "ON THE CARD", NULL, NULL);
     serve_for(OPEN_US);
 
     if (!cvsd_card_in() || !cvsd_init()) fail(cvsd_card_in() ? "THE CARD DIDN'T ANSWER" : "NO CARD IN THE SLOT", NULL, NULL, GAME ": no card");
@@ -352,7 +356,16 @@ int main(void) {
     watchdog_enable(WATCHDOG_MS, true);
     // the zips' reads in the scratch (no message is drawn until they are
     // done with: fail() draws over them)
-    uint32_t found = rbcard_load_roms(&fs, scratch, (uint32_t)scratch_n, card_tick);
+    // The set where the menu found it (NEEDS), then the rest of its
+    // folder. From an older menu: CVPLUGIN_NEED0 and its folder, then
+    // where it was before.
+    fs_file_t f;
+    const char *path = cvsd_need(0, &f);
+    const bool menu = path != NULL;
+    if (!menu && fs_find(&fs, CVPLUGIN_NEED0, &f) == FS_OK && !f.is_dir) path = CVPLUGIN_NEED0;
+    uint32_t found = 0;
+    if (path) found = rbcard_load_here(&fs, path, &f, found, scratch, (uint32_t)scratch_n, card_tick);
+    if (!menu) found = rbcard_load_roms(&fs, found, scratch, (uint32_t)scratch_n, card_tick);
     cvd_stage(3);
     if (found != RBROMS_ALL) {
         int missing = 0;
@@ -365,7 +378,11 @@ int main(void) {
         for (char *c = l2; *c; c++)
             if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
         snprintf(note, sizeof note, "Robotron: %d ROM%s missing", missing, missing == 1 ? "" : "s");   // (32 characters at most)
-        fail("PUT MAME'S ROBOTRON ROMS, OR", "ROBOTRON.ZIP, IN " RBCARD_HOME, l2, note);
+        if (menu) {                         // the set the menu gave: it asks for another next time
+            cvsd_need_bad(0);
+            fail("THAT ISN'T ROBOTRON'S SET", "PICK IT AGAIN NEXT TIME", l2, note);
+        }
+        fail("PUT MAME'S ROBOTRON.ZIP", "IN /ARCADE ON THE CARD", l2, note);
     }
     rbroms_roms(&roms);
     nv_start();                             // the CMOS (after the ROMs: its file stays the open one)

@@ -12,7 +12,8 @@ rules the cart depends on, and how to check your work in the simulator.
 ## This plugin
 
 Robotron: 2084: `build/ROBOTRON.CVP`, ID `parrotcart.robotron`, CMake target
-`robotron_2084`, home folder `/ROBOTRON`. It runs Williams' 1982 Robotron:
+`robotron_2084`, NEEDS `/ARCADE/robotron.zip` (the set anywhere on the card,
+found or asked for by the menu; the CMOS in `robotron.nv` beside it). It runs Williams' 1982 Robotron:
 2084 arcade board (a 6809, the blitters and the sound board's 6808), ported
 from MAME 0.288, from the player's own copy of MAME's `robotron` set. The
 code is in `src/`, and `test/rb/` checks it against MAME (its README says
